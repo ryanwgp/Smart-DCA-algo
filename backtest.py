@@ -1,74 +1,90 @@
 import yfinance as yf
 import pandas as pd
 import numpy as np
-from ta.momentum import RSIIndicator
 from datetime import datetime
 
-# --- Fetch Historical Data ---
+# --- Configuration ---
+ticker = "VOO"
+start_date = "2018-01-01"
+end_date = "2024-12-31"
+
+baseline_dca_amount = 1000
+rsi_threshold = 30
+rsi_dca_amount = 250
+rsi_window = 14
+
+# --- Fetch data ---
 print("Fetching historical VOO data...")
-ticker = 'VOO'
-data = yf.download(ticker, start='2018-01-01', end='2024-01-01')
+data = yf.download(ticker, start=start_date, end=end_date, group_by='ticker', progress=True)
 
-# --- Preprocess ---
-data.columns = [col.lower() for col in data.columns]
-required_cols = ['open', 'high', 'low', 'close', 'volume']
-data.dropna(subset=required_cols, inplace=True)
-data = data[required_cols]
+# Flatten columns if grouped by ticker (MultiIndex)
+if isinstance(data.columns, pd.MultiIndex):
+    data.columns = [' '.join(col).strip().lower() for col in data.columns.values]
+else:
+    data.columns = [col.lower() for col in data.columns]
 
-# --- Add RSI Indicator ---
-rsi_period = 14
-rsi = RSIIndicator(close=data['close'], window=rsi_period)
-data['rsi'] = rsi.rsi()
+print("\nColumn names after flattening and lowercasing:")
+print(data.columns.tolist())
+print()
 
-# --- Backtest Smart DCA Strategy ---
+# --- Calculate RSI ---
+delta = data['close'].diff()
+gain = delta.where(delta > 0, 0.0)
+loss = -delta.where(delta < 0, 0.0)
+
+avg_gain = gain.rolling(window=rsi_window, min_periods=1).mean()
+avg_loss = loss.rolling(window=rsi_window, min_periods=1).mean()
+
+rs = avg_gain / avg_loss
+data['rsi'] = 100 - (100 / (1 + rs))
+
+# --- Smart DCA Strategy ---
 print("\n--- Running Smart DCA Strategy ---")
-initial_balance = 0
-balance = 0
-shares_held = 0
-monthly_base_investment = 1000
-rsi_trigger_investment = 250
-total_invested = 0
+portfolio = 0
+cash_invested = 0
+holdings = []
+
 last_month = None
-logs = []
 
 for date, row in data.iterrows():
     price = row['close']
+    rsi = row['rsi']
     current_month = date.month
     current_year = date.year
 
-    # Monthly DCA
-    if last_month != (current_year, current_month):
-        shares_bought = monthly_base_investment / price
-        shares_held += shares_bought
-        balance += shares_bought * price
-        total_invested += monthly_base_investment
-        logs.append(f"[{date.date()}] Baseline DCA: ${monthly_base_investment} at ${price:.2f}")
+    # Monthly baseline DCA
+    if (current_year, current_month) != last_month:
+        shares = baseline_dca_amount / price
+        portfolio += shares
+        cash_invested += baseline_dca_amount
+        holdings.append((date, "Baseline DCA", baseline_dca_amount, price, shares))
+        print(f"[{date.date()}] Baseline DCA: ${baseline_dca_amount} at ${price:.2f}")
         last_month = (current_year, current_month)
 
-    # RSI Buy Signal
-    if row['rsi'] < 30:
-        shares_bought = rsi_trigger_investment / price
-        shares_held += shares_bought
-        balance += shares_bought * price
-        total_invested += rsi_trigger_investment
-        logs.append(f"[{date.date()}] RSI Buy Trigger: ${rsi_trigger_investment} at ${price:.2f}")
+    # RSI buy signal
+    if rsi < rsi_threshold:
+        shares = rsi_dca_amount / price
+        portfolio += shares
+        cash_invested += rsi_dca_amount
+        holdings.append((date, "RSI Buy Trigger", rsi_dca_amount, price, shares))
+        print(f"[{date.date()}] RSI Buy Trigger: ${rsi_dca_amount} at ${price:.2f}")
 
-final_price = data.iloc[-1]['close']
-final_value = shares_held * final_price
-roi = (final_value - total_invested) / total_invested * 100
+# --- Final portfolio value ---
+final_price = data['close'][-1]
+final_value = portfolio * final_price
+net_gain = final_value - cash_invested
+roi = (net_gain / cash_invested) * 100
 
-# --- Results ---
-print("\n".join(logs))
 print("\n--- Strategy Summary ---")
-print(f"Total Invested: ${total_invested:,.2f}")
+print(f"Total Invested: ${cash_invested:,.2f}")
 print(f"Final Portfolio Value: ${final_value:,.2f}")
-print(f"Net Gain/Loss: ${final_value - total_invested:,.2f}")
+print(f"Net Gain/Loss: ${net_gain:,.2f}")
 print(f"ROI: {roi:.2f}%")
 
 # --- Buy & Hold Benchmark ---
 print("\n--- Running Buy & Hold Strategy ---")
-bh_shares = 0
-bh_invested = 0
+bh_portfolio = 0
+bh_cash_invested = 0
 last_month_bh = None
 
 for date, row in data.iterrows():
@@ -76,8 +92,19 @@ for date, row in data.iterrows():
     current_month = date.month
     current_year = date.year
 
-    if last_month_bh != (current_year, current_month):
-        shares_bought = monthly_base_investment / price
-        bh_shares += shares_bought
-        bh_invested += monthly_base_investment
+    if (current_year, current_month) != last_month_bh:
+        shares = baseline_dca_amount / price
+        bh_portfolio += shares
+        bh_cash_invested += baseline_dca_amount
         last_month_bh = (current_year, current_month)
+
+# Final benchmark value
+final_bh_value = bh_portfolio * final_price
+bh_net_gain = final_bh_value - bh_cash_invested
+bh_roi = (bh_net_gain / bh_cash_invested) * 100
+
+print("\n--- Buy & Hold Summary ---")
+print(f"Total Invested: ${bh_cash_invested:,.2f}")
+print(f"Final Portfolio Value: ${final_bh_value:,.2f}")
+print(f"Net Gain/Loss: ${bh_net_gain:,.2f}")
+print(f"ROI: {bh_roi:.2f}%")
