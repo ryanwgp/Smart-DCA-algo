@@ -8,19 +8,22 @@ from strategy import SmartDCAStrategy  # Make sure this file exists
 print("Fetching historical VOO data...")
 raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", auto_adjust=False)
 
-# Flatten multi-index columns if needed
+# Flatten MultiIndex if present
 if isinstance(raw_data.columns, pd.MultiIndex):
-    raw_data.columns = raw_data.columns.get_level_values(1).str.lower()
+    raw_data.columns = [col[1].lower() for col in raw_data.columns]
 else:
     raw_data.columns = raw_data.columns.str.lower()
 
-# Rename to match backtrader expected format
-raw_data.rename(columns={
-    'adj close': 'adj_close'
-}, inplace=True)
+print("\nColumn names after flattening and lowercasing:")
+print(raw_data.columns.tolist())
 
 # Drop rows with missing essential data
-raw_data.dropna(subset=['open', 'high', 'low', 'close', 'volume'], inplace=True)
+required_cols = ['open', 'high', 'low', 'close', 'volume']
+missing_cols = [col for col in required_cols if col not in raw_data.columns]
+if missing_cols:
+    raise ValueError(f"Missing required columns: {missing_cols}")
+
+raw_data.dropna(subset=required_cols, inplace=True)
 
 # Confirm structure
 print(raw_data.head())
