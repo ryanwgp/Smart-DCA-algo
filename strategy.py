@@ -1,41 +1,44 @@
 import backtrader as bt
-from datetime import datetime, timedelta
-from config import (
-    MAX_PRINCIPAL,
-    BASELINE_MONTHLY_DCA,
-    TRIGGERS,
-    ADDITIONAL_INVEST,
-    COOLDOWN_DAYS
-)
 
 class SmartDCAStrategy(bt.Strategy):
+    params = dict(
+        baseline_dca_amount=800,
+        rsi_buy_amount=250,
+        rsi_period=14,
+        rsi_threshold=40,
+        dca_day=1,  # Day of month for DCA
+    )
+
     def __init__(self):
-        self.month_start = self.data.datetime.date(0).replace(day=1)
-        self.cash_invested = 0
-        self.last_signal_dates = {key: None for key in TRIGGERS}
+        self.rsi = bt.indicators.RSI(self.data.close, period=self.params.rsi_period)
+        self.total_invested = 0  # New: track invested cash
 
     def next(self):
-        current_date = self.data.datetime.date(0)
-        current_price = self.data.close[0]
+        dt = self.data.datetime.date(0)
+        price = self.data.close[0]
 
-        # Baseline DCA (monthly only)
-        if current_date.day == 1 and self.cash_invested + BASELINE_MONTHLY_DCA <= MAX_PRINCIPAL:
-            size = BASELINE_MONTHLY_DCA / current_price
-            self.buy(size=size)
-            self.cash_invested += BASELINE_MONTHLY_DCA
-            print(f"[{current_date}] Baseline DCA: ${BASELINE_MONTHLY_DCA} at ${current_price:.2f}")
+        # Monthly DCA (1st of month)
+        if dt.day == self.params.dca_day:
+            shares = self.params.baseline_dca_amount / price
+            self.buy(size=shares)
+            self.total_invested += self.params.baseline_dca_amount
+            print(f"[{dt}] Baseline DCA: ${self.params.baseline_dca_amount} at ${price:.2f}")
 
-        # Example signal logic (replace with real indicators later)
-        # Simulate RSI dropping below 30
-        rsi_value = 29  # Stub: plug in from indicator logic
-        if rsi_value < TRIGGERS["RSI"]:
-            last = self.last_signal_dates["RSI"]
-            cooldown = COOLDOWN_DAYS["RSI"]
-            if not last or (current_date - last).days >= cooldown:
-                amount = ADDITIONAL_INVEST["RSI"]
-                if self.cash_invested + amount <= MAX_PRINCIPAL:
-                    size = amount / current_price
-                    self.buy(size=size)
-                    self.cash_invested += amount
-                    self.last_signal_dates["RSI"] = current_date
-                    print(f"[{current_date}] RSI Buy Trigger: ${amount} at ${current_price:.2f}")
+        # RSI buy signal
+        elif self.rsi[0] < self.params.rsi_threshold:
+            shares = self.params.rsi_buy_amount / price
+            self.buy(size=shares)
+            self.total_invested += self.params.rsi_buy_amount
+            print(f"[{dt}] RSI Buy Trigger: ${self.params.rsi_buy_amount} at ${price:.2f}")
+
+    def stop(self):
+        final_value = self.broker.getvalue()
+        invested = self.total_invested
+        net_gain = final_value - invested
+        roi = (net_gain / invested) * 100 if invested else 0
+
+        print(f"\n--- Strategy Summary ---")
+        print(f"Total Invested: ${invested:,.2f}")
+        print(f"Final Portfolio Value: ${final_value:,.2f}")
+        print(f"Net Gain/Loss: ${net_gain:,.2f}")
+        print(f"ROI: {roi:.2f}%")
