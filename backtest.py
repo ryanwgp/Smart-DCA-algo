@@ -15,7 +15,7 @@ rsi_window = 14
 
 # --- Fetch data ---
 print("Fetching historical VOO data...")
-data = yf.download(ticker, start=start_date, end=end_date, group_by='ticker', progress=True)
+data = yf.download(ticker, start=start_date, end=end_date, progress=True)
 
 # Flatten columns if grouped by ticker (MultiIndex)
 if isinstance(data.columns, pd.MultiIndex):
