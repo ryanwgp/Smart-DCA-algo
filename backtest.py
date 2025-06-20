@@ -4,34 +4,33 @@ import pandas as pd
 from strategy import SmartDCAStrategy
 
 print("Fetching historical VOO data...")
+raw_data = yf.download('VOO', start='2018-01-01', end='2024-01-01', auto_adjust=True)
 
-# Download data with single-level columns
-raw_data = yf.download("VOO", start="2015-01-01", end="2024-12-31", auto_adjust=True)
-
-# DEBUG: Check for multi-index columns and flatten if needed
+# Flatten MultiIndex if needed
 if isinstance(raw_data.columns, pd.MultiIndex):
-    raw_data.columns = [' '.join(col).strip() for col in raw_data.columns.values]
+    raw_data.columns = [col[0].lower() for col in raw_data.columns]
+else:
+    raw_data.columns = [col.lower() for col in raw_data.columns]
 
-# Rename columns to match what Backtrader expects
+# Rename to match Backtrader's expected format (optional, depending on source)
 data = raw_data.rename(columns={
-    "Open": "open",
-    "High": "high",
-    "Low": "low",
-    "Close": "close",
-    "Volume": "volume"
-})[["open", "high", "low", "close", "volume"]].copy()
+    'open': 'open',
+    'high': 'high',
+    'low': 'low',
+    'close': 'close',
+    'volume': 'volume'
+})
 
+# Drop rows with missing values
 data.dropna(inplace=True)
 
-# Convert to Backtrader Data Feed
-data_feed = bt.feeds.PandasData(dataname=data)
+# Load into Backtrader
+bt_data = bt.feeds.PandasData(dataname=data)
 
-# Initialize Backtrader engine
+# Set up backtest engine
 cerebro = bt.Cerebro()
-cerebro.adddata(data_feed)
 cerebro.addstrategy(SmartDCAStrategy)
-
-print("\n--- Running Smart DCA Strategy ---")
+cerebro.adddata(bt_data)
 cerebro.run()
 
 # --- Step 5: Final portfolio summary ---
