@@ -1,5 +1,6 @@
 import backtrader as bt
 import yfinance as yf
+import pandas as pd
 from strategy import SmartDCAStrategy
 
 print("Fetching historical VOO data...")
