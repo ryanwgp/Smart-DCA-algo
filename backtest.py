@@ -2,29 +2,30 @@ import yfinance as yf
 import backtrader as bt
 import pandas as pd
 
-from strategy import SmartDCAStrategy  # make sure this exists
+from strategy import SmartDCAStrategy  # Make sure this file exists
 
-# Fetch data
+# --- Fetch and prepare data ---
 print("Fetching historical VOO data...")
-raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", auto_adjust=False, progress=True)
+raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", auto_adjust=False)
 
-# Check and fix columns
-raw_data = raw_data.rename(columns={
-    'Open': 'open',
-    'High': 'high',
-    'Low': 'low',
-    'Close': 'close',
-    'Adj Close': 'adj_close',
-    'Volume': 'volume'
-})
+# Flatten multi-index columns if needed
+if isinstance(raw_data.columns, pd.MultiIndex):
+    raw_data.columns = raw_data.columns.get_level_values(1).str.lower()
+else:
+    raw_data.columns = raw_data.columns.str.lower()
+
+# Rename to match backtrader expected format
+raw_data.rename(columns={
+    'adj close': 'adj_close'
+}, inplace=True)
+
+# Drop rows with missing essential data
+raw_data.dropna(subset=['open', 'high', 'low', 'close', 'volume'], inplace=True)
 
 # Confirm structure
 print(raw_data.head())
 
-# Drop any rows with NaNs in required columns
-raw_data.dropna(subset=['open', 'high', 'low', 'close', 'volume'], inplace=True)
-
-# Set up backtrader
+# --- Set up backtrader ---
 cerebro = bt.Cerebro()
 cerebro.broker.set_cash(50000.0)
 
@@ -32,22 +33,23 @@ data = bt.feeds.PandasData(dataname=raw_data)
 cerebro.adddata(data)
 cerebro.addstrategy(SmartDCAStrategy)
 
-# Run strategy
+# --- Run strategy ---
 print("\n--- Running Smart DCA Strategy ---")
 results = cerebro.run()
 portfolio_value = cerebro.broker.getvalue()
 
-# Calculate invested capital
+# Calculate total invested capital from strategy instance
 strategy = results[0]
 invested = getattr(strategy, "total_invested", 0)
 
+# --- Report Results ---
 print("\n--- Strategy Summary ---")
 print(f"Total Invested: ${invested:,.2f}")
 print(f"Final Portfolio Value: ${portfolio_value:,.2f}")
 print(f"Net Gain/Loss: ${portfolio_value - invested:,.2f}")
-print(f"ROI: {((portfolio_value - invested) / invested) * 100:.2f}%")
+print(f"ROI: {((portfolio_value - invested) / invested) * 100:.2f}%" if invested > 0 else "ROI: N/A")
 
-# Buy & Hold comparison
+# --- Benchmark: Buy & Hold ---
 print("\n--- Running Buy & Hold Strategy ---")
 initial_price = raw_data.iloc[0]['close']
 final_price = raw_data.iloc[-1]['close']
