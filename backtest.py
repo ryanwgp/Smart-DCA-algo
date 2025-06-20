@@ -13,12 +13,13 @@ rsi_threshold = 30
 rsi_dca_amount = 250
 rsi_window = 14
 
-# --- Fetch data ---
 print("Fetching historical VOO data...")
-data = yf.download(ticker, start=start_date, end=end_date, progress=True)
 
-# Flatten columns
-data.columns = [col.lower() for col in data.columns]
+# Force flat columns with group_by='column'
+raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", group_by='column', auto_adjust=True)
+
+# Make all column names lowercase
+raw_data.columns = [col.lower() for col in raw_data.columns]
 
 print("\nColumn names after flattening and lowercasing:")
 print(data.columns.tolist())
