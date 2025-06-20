@@ -1,1 +1,7 @@
-
+services:
+  - type: cron
+    name: smart-dca
+    schedule: "0 185 * * *"  # Every day at 2 PM Eastern
+    env: python
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "python main.py"
