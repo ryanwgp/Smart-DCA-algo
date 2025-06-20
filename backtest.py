@@ -17,11 +17,8 @@ rsi_window = 14
 print("Fetching historical VOO data...")
 data = yf.download(ticker, start=start_date, end=end_date, progress=True)
 
-# Flatten columns if grouped by ticker (MultiIndex)
-if isinstance(data.columns, pd.MultiIndex):
-    data.columns = [' '.join(col).strip().lower() for col in data.columns.values]
-else:
-    data.columns = [col.lower() for col in data.columns]
+# Flatten columns
+data.columns = [col.lower() for col in data.columns]
 
 print("\nColumn names after flattening and lowercasing:")
 print(data.columns.tolist())
