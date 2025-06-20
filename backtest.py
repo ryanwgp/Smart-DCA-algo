@@ -1,64 +1,83 @@
 import yfinance as yf
-import backtrader as bt
 import pandas as pd
+import numpy as np
+from ta.momentum import RSIIndicator
+from datetime import datetime
 
-from strategy import SmartDCAStrategy  # Make sure this file exists
-
+# --- Fetch Historical Data ---
 print("Fetching historical VOO data...")
-raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", auto_adjust=False)
+ticker = 'VOO'
+data = yf.download(ticker, start='2018-01-01', end='2024-01-01')
 
-# Correct MultiIndex flattening
-if isinstance(raw_data.columns, pd.MultiIndex):
-    raw_data.columns = [col[0].lower() for col in raw_data.columns]  # FIX: use col[0] not col[1]
-else:
-    raw_data.columns = raw_data.columns.str.lower()
-
-print("\nColumn names after flattening and lowercasing:")
-print(raw_data.columns.tolist())
-
+# --- Preprocess ---
+data.columns = [col.lower() for col in data.columns]
 required_cols = ['open', 'high', 'low', 'close', 'volume']
-missing_cols = [col for col in required_cols if col not in raw_data.columns]
-if missing_cols:
-    raise ValueError(f"Missing required columns: {missing_cols}")
+data.dropna(subset=required_cols, inplace=True)
+data = data[required_cols]
 
-raw_data.dropna(subset=required_cols, inplace=True)
+# --- Add RSI Indicator ---
+rsi_period = 14
+rsi = RSIIndicator(close=data['close'], window=rsi_period)
+data['rsi'] = rsi.rsi()
 
-# Confirm structure
-print(raw_data.head())
-
-# --- Set up backtrader ---
-cerebro = bt.Cerebro()
-cerebro.broker.set_cash(50000.0)
-
-data = bt.feeds.PandasData(dataname=raw_data)
-cerebro.adddata(data)
-cerebro.addstrategy(SmartDCAStrategy)
-
-# --- Run strategy ---
+# --- Backtest Smart DCA Strategy ---
 print("\n--- Running Smart DCA Strategy ---")
-results = cerebro.run()
-portfolio_value = cerebro.broker.getvalue()
+initial_balance = 0
+balance = 0
+shares_held = 0
+monthly_base_investment = 1000
+rsi_trigger_investment = 250
+total_invested = 0
+last_month = None
+logs = []
 
-# Calculate total invested capital from strategy instance
-strategy = results[0]
-invested = getattr(strategy, "total_invested", 0)
+for date, row in data.iterrows():
+    price = row['close']
+    current_month = date.month
+    current_year = date.year
 
-# --- Report Results ---
+    # Monthly DCA
+    if last_month != (current_year, current_month):
+        shares_bought = monthly_base_investment / price
+        shares_held += shares_bought
+        balance += shares_bought * price
+        total_invested += monthly_base_investment
+        logs.append(f"[{date.date()}] Baseline DCA: ${monthly_base_investment} at ${price:.2f}")
+        last_month = (current_year, current_month)
+
+    # RSI Buy Signal
+    if row['rsi'] < 30:
+        shares_bought = rsi_trigger_investment / price
+        shares_held += shares_bought
+        balance += shares_bought * price
+        total_invested += rsi_trigger_investment
+        logs.append(f"[{date.date()}] RSI Buy Trigger: ${rsi_trigger_investment} at ${price:.2f}")
+
+final_price = data.iloc[-1]['close']
+final_value = shares_held * final_price
+roi = (final_value - total_invested) / total_invested * 100
+
+# --- Results ---
+print("\n".join(logs))
 print("\n--- Strategy Summary ---")
-print(f"Total Invested: ${invested:,.2f}")
-print(f"Final Portfolio Value: ${portfolio_value:,.2f}")
-print(f"Net Gain/Loss: ${portfolio_value - invested:,.2f}")
-print(f"ROI: {((portfolio_value - invested) / invested) * 100:.2f}%" if invested > 0 else "ROI: N/A")
+print(f"Total Invested: ${total_invested:,.2f}")
+print(f"Final Portfolio Value: ${final_value:,.2f}")
+print(f"Net Gain/Loss: ${final_value - total_invested:,.2f}")
+print(f"ROI: {roi:.2f}%")
 
-# --- Benchmark: Buy & Hold ---
+# --- Buy & Hold Benchmark ---
 print("\n--- Running Buy & Hold Strategy ---")
-initial_price = raw_data.iloc[0]['close']
-final_price = raw_data.iloc[-1]['close']
-shares = 50000 / initial_price
-final_value_bh = shares * final_price
+bh_shares = 0
+bh_invested = 0
+last_month_bh = None
 
-print("\n--- Buy & Hold Summary ---")
-print(f"Total Invested: $50,000.00")
-print(f"Final Portfolio Value: ${final_value_bh:,.2f}")
-print(f"Net Gain/Loss: ${final_value_bh - 50000:,.2f}")
-print(f"ROI: {((final_value_bh - 50000) / 50000) * 100:.2f}%")
+for date, row in data.iterrows():
+    price = row['close']
+    current_month = date.month
+    current_year = date.year
+
+    if last_month_bh != (current_year, current_month):
+        shares_bought = monthly_base_investment / price
+        bh_shares += shares_bought
+        bh_invested += monthly_base_investment
+        last_month_bh = (current_year, current_month
