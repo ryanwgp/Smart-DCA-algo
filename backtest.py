@@ -80,4 +80,4 @@ for date, row in data.iterrows():
         shares_bought = monthly_base_investment / price
         bh_shares += shares_bought
         bh_invested += monthly_base_investment
-        last_month_bh = (current_year, current_month
+        last_month_bh = (current_year, current_month)
