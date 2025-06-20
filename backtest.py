@@ -1,44 +1,57 @@
 import backtrader as bt
-import datetime
+import yfinance as yf
+from datetime import datetime
+from config import MAX_PRINCIPAL, BASELINE_MONTHLY_DCA
+from strategy import SmartDCAStrategy  # Make sure your strategy is in strategy.py
 
-# === 1. Custom Strategy ===
-class SmartDCAStrategy(bt.Strategy):
+# --- Baseline Buy-and-Hold Strategy ---
+class BaselineBuyAndHoldStrategy(bt.Strategy):
     def __init__(self):
-        self.rsi = bt.ind.RSI_SMA(self.data.close, period=14)
-        self.order = None
-        self.last_investment = None  # Track when we last invested
+        self.invested = False
 
     def next(self):
-        # Get today's date
-        current_date = self.data.datetime.date(0)
+        if not self.invested:
+            price = self.datas[0].close[0]
+            size = MAX_PRINCIPAL / price
+            self.buy(size=size)
+            self.invested = True
 
-        # Monthly DCA investment on the first trading day of each month
-        if self.last_investment is None or current_date.month != self.last_investment.month:
-            self.buy(size=1)  # Simulate DCA buy
-            print(f"[{current_date}] Monthly DCA triggered.")
-            self.last_investment = current_date
+# --- Backtest Runner ---
+def run_backtest():
+    # Smart DCA strategy backtest
+    print("\n--- Running Smart DCA Strategy ---")
+    cerebro_dca = bt.Cerebro()
+    cerebro_dca.addstrategy(SmartDCAStrategy)
+    cerebro_dca.broker.set_cash(MAX_PRINCIPAL)
+    data1 = bt.feeds.YahooFinanceData(dataname='VOO',
+                                      fromdate=datetime(2020, 1, 1),
+                                      todate=datetime(2024, 12, 31))
+    cerebro_dca.adddata(data1)
+    cerebro_dca.run()
+    dca_final = cerebro_dca.broker.getvalue()
+    print(f"Smart DCA Final Value: ${dca_final:,.2f}")
 
-        # Example: Buy if RSI is below 30 (signal-based logic)
-        if self.rsi < 30 and self.order is None:
-            self.order = self.buy(size=1)
-            print(f"[{current_date}] Signal-based buy (RSI < 30).")
+    # Baseline Buy and Hold backtest
+    print("\n--- Running Baseline Buy and Hold Strategy ---")
+    cerebro_base = bt.Cerebro()
+    cerebro_base.addstrategy(BaselineBuyAndHoldStrategy)
+    cerebro_base.broker.set_cash(MAX_PRINCIPAL)
+    data2 = bt.feeds.YahooFinanceData(dataname='VOO',
+                                      fromdate=datetime(2020, 1, 1),
+                                      todate=datetime(2024, 12, 31))
+    cerebro_base.adddata(data2)
+    cerebro_base.run()
+    base_final = cerebro_base.broker.getvalue()
+    print(f"Buy and Hold Final Value: ${base_final:,.2f}")
 
-# === 2. Data Load ===
-data = bt.feeds.YahooFinanceData(
-    dataname='VOO',
-    fromdate=datetime.datetime(2020, 1, 1),
-    todate=datetime.datetime(2024, 12, 31)
-)
+    # Comparison
+    print("\n--- Comparison ---")
+    diff = dca_final - base_final
+    if diff > 0:
+        print(f"Smart DCA outperformed by ${diff:,.2f}")
+    else:
+        print(f"Smart DCA underperformed by ${-diff:,.2f}")
 
-# === 3. Backtest Engine ===
-cerebro = bt.Cerebro()
-cerebro.addstrategy(SmartDCAStrategy)
-cerebro.adddata(data)
-cerebro.broker.setcash(10000)
-cerebro.broker.setcommission(commission=0.001)  # Simulate fees
-
-# === 4. Run & Plot ===
-print('Starting Portfolio Value:', cerebro.broker.getvalue())
-cerebro.run()
-print('Final Portfolio Value:', cerebro.broker.getvalue())
-cerebro.plot()
+# --- Entry Point ---
+if __name__ == "__main__":
+    run_backtest()
