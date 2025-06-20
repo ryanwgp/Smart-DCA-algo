@@ -15,11 +15,14 @@ rsi_window = 14
 
 print("Fetching historical VOO data...")
 
-# Force flat columns with group_by='column'
-raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", group_by='column', auto_adjust=True)
+# Download VOO data
+raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", auto_adjust=True)
 
-# Make all column names lowercase
-raw_data.columns = [col.lower() for col in raw_data.columns]
+# If columns are a MultiIndex (i.e., tuples), flatten them
+if isinstance(raw_data.columns, pd.MultiIndex):
+    raw_data.columns = [' '.join(col).strip().lower() for col in raw_data.columns]
+else:
+    raw_data.columns = [col.lower() for col in raw_data.columns]
 
 print("\nColumn names after flattening and lowercasing:")
 print(data.columns.tolist())
