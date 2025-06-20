@@ -2,6 +2,7 @@ from calculate import calculate_investment
 from config import BASELINE_MONTHLY_DCA
 from trade import place_order
 from datetime import datetime
+from helpers import is_first_market_day
 import pytz
 
 eastern = pytz.timezone("US/Eastern")
@@ -17,10 +18,10 @@ def main():
     total_invest = smart_amount
 
     # Check if it's the first trading day of the month (very basic)
-    if now.day == 1:  # You could refine this later to check for first market open
-        print(f"📅 Monthly DCA - Adding baseline ${BASELINE_MONTHLY_DCA}")
+    if is_first_market_day():
+        print(f"📅 Monthly DCA Day - Adding baseline ${BASELINE_MONTHLY_DCA}")
         total_invest += BASELINE_MONTHLY_DCA
-        triggers.append("Monthly Scheduled DCA")
+        triggers.append(" Monthly Scheduled DCA")
 
     if total_invest > 0:
         print(f"📈 Investing ${total_invest}")
