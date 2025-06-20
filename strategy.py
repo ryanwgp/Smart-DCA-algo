@@ -2,7 +2,7 @@ import backtrader as bt
 
 class SmartDCAStrategy(bt.Strategy):
     params = dict(
-        baseline_dca_amount=800,
+        baseline_dca_amount=1000,
         rsi_buy_amount=250,
         rsi_period=14,
         rsi_threshold=40,
