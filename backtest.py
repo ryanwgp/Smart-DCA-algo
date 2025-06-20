@@ -2,9 +2,13 @@ import backtrader as bt
 import yfinance as yf
 from strategy import SmartDCAStrategy
 
-# --- Step 1: Download historical data with yfinance ---
+# --- Step 1: Download VOO daily data and reset column format ---
 print("Fetching historical VOO data...")
-data = yf.download("VOO", start="2015-01-01", end="2024-12-31")
+raw_data = yf.download("VOO", start="2015-01-01", end="2024-12-31", auto_adjust=True)
+
+# Ensure columns are correctly named for Backtrader (must be: Open, High, Low, Close, Volume, Adj Close)
+data = raw_data[["Open", "High", "Low", "Close", "Volume"]].copy()
+data.dropna(inplace=True)
 
 # --- Step 2: Convert to Backtrader-compatible data feed ---
 data_feed = bt.feeds.PandasData(dataname=data)
