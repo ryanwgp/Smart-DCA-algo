@@ -1,32 +1,49 @@
-from config import TRIGGERS, ADDITIONAL_INVEST
+from config import TRIGGERS, ADDITIONAL_INVEST, COOLDOWN_DAYS, SIGNAL_THRESHOLDS
 from indicators import get_rsi, get_vix, get_spy_drop_pct, get_fear_greed_index
+from utils import load_signal_memory, save_signal_memory, is_in_cooldown
+from datetime import datetime
 
 def calculate_investment():
+    memory = load_signal_memory()
+    updated_memory = memory.copy()
     amount_to_invest = 0
     triggers_fired = []
 
-    # RSI: low = oversold
-    rsi = get_rsi("VOO")
-    if rsi is not None and rsi < TRIGGERS["RSI"]:
-        amount_to_invest += ADDITIONAL_INVEST["RSI"]
-        triggers_fired.append(f"RSI ({rsi}) below threshold")
+    def check_signal(name, current_value, condition, threshold):
+        nonlocal amount_to_invest, triggers_fired
+        cooldown = COOLDOWN_DAYS.get(name, 3)
+        prev_value = memory.get(name, {}).get("last_value", None)
 
-    # VIX: high = fear
-    vix = get_vix()
-    if vix is not None and vix > TRIGGERS["VIX"]:
-        amount_to_invest += ADDITIONAL_INVEST["VIX"]
-        triggers_fired.append(f"VIX ({vix}) above threshold")
+        if is_in_cooldown(name, memory, cooldown):
+            return
 
-    # SPY drop: indicates selloff
-    drop_pct = get_spy_drop_pct()
-    if drop_pct is not None and drop_pct > TRIGGERS["SPY_DROP_PCT"]:
-        amount_to_invest += ADDITIONAL_INVEST["SPY_DROP_PCT"]
-        triggers_fired.append(f"S&P 500 dropped {drop_pct}%")
+        # Crossing into trigger zone
+        crossed = False
+        if condition == "below" and prev_value is not None:
+            crossed = prev_value > threshold and current_value <= threshold
+        elif condition == "above" and prev_value is not None:
+            crossed = prev_value < threshold and current_value >= threshold
+        elif prev_value is None:
+            crossed = True  # First time running
 
-    # Fear & Greed: low = extreme fear
-    fear_greed = get_fear_greed_index()
-    if fear_greed is not None and fear_greed < TRIGGERS["FEAR_GREED"]:
-        amount_to_invest += ADDITIONAL_INVEST["FEAR_GREED"]
-        triggers_fired.append(f"Fear & Greed Index ({fear_greed}) is fearful")
+        if crossed:
+            amount_to_invest += ADDITIONAL_INVEST[name]
+            triggers_fired.append(f"{name} crossed {condition} threshold ({current_value})")
+            updated_memory[name] = {
+                "last_value": current_value,
+                "last_trigger_date": datetime.now().strftime("%Y-%m-%d")
+            }
+        else:
+            updated_memory[name] = {
+                "last_value": current_value,
+                "last_trigger_date": memory.get(name, {}).get("last_trigger_date")
+            }
 
+    # Run checks
+    check_signal("RSI", get_rsi("VOO"), "below", SIGNAL_THRESHOLDS["RSI"])
+    check_signal("VIX", get_vix(), "above", SIGNAL_THRESHOLDS["VIX"])
+    check_signal("SPY_DROP_PCT", get_spy_drop_pct(), "above", SIGNAL_THRESHOLDS["SPY_DROP_PCT"])
+    check_signal("FEAR_GREED", get_fear_greed_index(), "below", SIGNAL_THRESHOLDS["FEAR_GREED"])
+
+    save_signal_memory(updated_memory)
     return amount_to_invest, triggers_fired
