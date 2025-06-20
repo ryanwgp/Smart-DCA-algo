@@ -24,3 +24,19 @@ ALLOCATION = {
     "XLV": 0.2,
     "PLTR": 0.1,
 }
+
+# Cooldown period per trigger (in days)
+COOLDOWN_DAYS = {
+    "RSI": 5,
+    "VIX": 3,
+    "SPY_DROP_PCT": 7,
+    "FEAR_GREED": 7
+}
+
+# Minimum signal delta to count as new (for "crossing into zone")
+SIGNAL_THRESHOLDS = {
+    "RSI": 30,
+    "VIX": 25,
+    "SPY_DROP_PCT": 5,
+    "FEAR_GREED": 30
+}
