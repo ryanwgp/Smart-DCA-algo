@@ -1,61 +1,61 @@
-import backtrader as bt
 import yfinance as yf
+import backtrader as bt
 import pandas as pd
-from strategy import SmartDCAStrategy
 
-# Benchmark Strategy
-class BuyAndHoldStrategy(bt.Strategy):
-    def __init__(self):
-        self.invested = False
-        self.total_invested = 0
+from strategy import SmartDCAStrategy  # make sure this exists
 
-    def next(self):
-        if not self.invested:
-            cash = self.broker.get_cash()
-            price = self.data.close[0]
-            size = cash / price
-            self.buy(size=size)
-            self.total_invested = cash
-            self.invested = True
-            dt = self.data.datetime.date(0)
-            print(f"[{dt}] Buy and Hold: Invested ${cash:.2f} at ${price:.2f}")
-
-    def stop(self):
-        final_value = self.broker.getvalue()
-        gain = final_value - self.total_invested
-        roi = (gain / self.total_invested) * 100 if self.total_invested else 0
-
-        print(f"\n--- Buy & Hold Summary ---")
-        print(f"Total Invested: ${self.total_invested:,.2f}")
-        print(f"Final Portfolio Value: ${final_value:,.2f}")
-        print(f"Net Gain/Loss: ${gain:,.2f}")
-        print(f"ROI: {roi:.2f}%")
-
-# Download and prepare VOO data
+# Fetch data
 print("Fetching historical VOO data...")
-raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", progress=True)
+raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", auto_adjust=False, progress=True)
 
-# Ensure correct column names and remove multi-index if necessary
-if isinstance(raw_data.columns, pd.MultiIndex):
-    raw_data.columns = raw_data.columns.droplevel()
+# Check and fix columns
 raw_data = raw_data.rename(columns={
-    'Open': 'open', 'High': 'high', 'Low': 'low',
-    'Close': 'close', 'Volume': 'volume'
+    'Open': 'open',
+    'High': 'high',
+    'Low': 'low',
+    'Close': 'close',
+    'Adj Close': 'adj_close',
+    'Volume': 'volume'
 })
+
+# Confirm structure
+print(raw_data.head())
+
+# Drop any rows with NaNs in required columns
+raw_data.dropna(subset=['open', 'high', 'low', 'close', 'volume'], inplace=True)
+
+# Set up backtrader
+cerebro = bt.Cerebro()
+cerebro.broker.set_cash(50000.0)
+
 data = bt.feeds.PandasData(dataname=raw_data)
+cerebro.adddata(data)
+cerebro.addstrategy(SmartDCAStrategy)
 
-# Run Smart DCA Strategy
+# Run strategy
 print("\n--- Running Smart DCA Strategy ---")
-cerebro_dca = bt.Cerebro()
-cerebro_dca.broker.set_cash(50000)
-cerebro_dca.adddata(data)
-cerebro_dca.addstrategy(SmartDCAStrategy)
-cerebro_dca.run()
+results = cerebro.run()
+portfolio_value = cerebro.broker.getvalue()
 
-# Run Buy and Hold Strategy
+# Calculate invested capital
+strategy = results[0]
+invested = getattr(strategy, "total_invested", 0)
+
+print("\n--- Strategy Summary ---")
+print(f"Total Invested: ${invested:,.2f}")
+print(f"Final Portfolio Value: ${portfolio_value:,.2f}")
+print(f"Net Gain/Loss: ${portfolio_value - invested:,.2f}")
+print(f"ROI: {((portfolio_value - invested) / invested) * 100:.2f}%")
+
+# Buy & Hold comparison
 print("\n--- Running Buy & Hold Strategy ---")
-cerebro_bh = bt.Cerebro()
-cerebro_bh.broker.set_cash(50000)
-cerebro_bh.adddata(data)
-cerebro_bh.addstrategy(BuyAndHoldStrategy)
-cerebro_bh.run()
+initial_price = raw_data.iloc[0]['close']
+final_price = raw_data.iloc[-1]['close']
+shares = 50000 / initial_price
+final_value_bh = shares * final_price
+
+print("\n--- Buy & Hold Summary ---")
+print(f"Total Invested: $50,000.00")
+print(f"Final Portfolio Value: ${final_value_bh:,.2f}")
+print(f"Net Gain/Loss: ${final_value_bh - 50000:,.2f}")
+print(f"ROI: {((final_value_bh - 50000) / 50000) * 100:.2f}%")
