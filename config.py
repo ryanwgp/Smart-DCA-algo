@@ -1,31 +1,24 @@
-# Base monthly DCA investment
+# Constraints
+MAX_PRINCIPAL = 50000
 BASELINE_MONTHLY_DCA = 800
-BASELINE_WEEKLY_DCA = BASELINE_MONTHLY_DCA // 4  # $200/week
 
-# Indicator thresholds
+# Indicator trigger thresholds
 TRIGGERS = {
-    "VIX": 25,
     "RSI": 30,
+    "VIX": 25,
     "SPY_DROP_PCT": 10,
-    "FEAR_GREED": 25,
+    "FEAR_GREED": 25
 }
 
-# Additional investments per signal
+# Additional investment amounts per trigger
 ADDITIONAL_INVEST = {
-    "VIX": 300,
     "RSI": 250,
+    "VIX": 300,
     "SPY_DROP_PCT": 500,
-    "FEAR_GREED": 200,
+    "FEAR_GREED": 200
 }
 
-# Allocation (percentages must add to 1)
-ALLOCATION = {
-    "VOO": 0.7,
-    "XLV": 0.2,
-    "PLTR": 0.1,
-}
-
-# Cooldown period per trigger (in days)
+# Cooldowns (in days) per signal
 COOLDOWN_DAYS = {
     "RSI": 5,
     "VIX": 3,
@@ -33,10 +26,8 @@ COOLDOWN_DAYS = {
     "FEAR_GREED": 7
 }
 
-# Minimum signal delta to count as new (for "crossing into zone")
-SIGNAL_THRESHOLDS = {
-    "RSI": 30,
-    "VIX": 25,
-    "SPY_DROP_PCT": 5,
-    "FEAR_GREED": 30
+# Portfolio allocation (must sum to 1.0)
+ALLOCATION = {
+    "VOO": 0.7,
+    "VTI": 0.3
 }
