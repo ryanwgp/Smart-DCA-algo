@@ -4,20 +4,18 @@ import pandas as pd
 
 from strategy import SmartDCAStrategy  # Make sure this file exists
 
-# --- Fetch and prepare data ---
 print("Fetching historical VOO data...")
 raw_data = yf.download("VOO", start="2018-01-01", end="2024-01-01", auto_adjust=False)
 
-# Flatten MultiIndex if present
+# Correct MultiIndex flattening
 if isinstance(raw_data.columns, pd.MultiIndex):
-    raw_data.columns = [col[1].lower() for col in raw_data.columns]
+    raw_data.columns = [col[0].lower() for col in raw_data.columns]  # FIX: use col[0] not col[1]
 else:
     raw_data.columns = raw_data.columns.str.lower()
 
 print("\nColumn names after flattening and lowercasing:")
 print(raw_data.columns.tolist())
 
-# Drop rows with missing essential data
 required_cols = ['open', 'high', 'low', 'close', 'volume']
 missing_cols = [col for col in required_cols if col not in raw_data.columns]
 if missing_cols:
