@@ -79,4 +79,48 @@ for date, row in data.iterrows():
 
     # RSI buy signal
     if rsi < rsi_threshold:
-        shares = rsi_dca_amount / p
+        shares = rsi_dca_amount / price
+        portfolio += shares
+        cash_invested += rsi_dca_amount
+        holdings.append((date, "RSI Buy Trigger", rsi_dca_amount, price, shares))
+        print(f"[{date.date()}] RSI Buy Trigger: ${rsi_dca_amount} at ${price:.2f}")
+
+# --- Final Smart DCA Value ---
+final_price = data['close'].iloc[-1]
+final_value = portfolio * final_price
+net_gain = final_value - cash_invested
+roi = (net_gain / cash_invested) * 100
+
+print("\n--- Strategy Summary ---")
+print(f"Total Invested: ${cash_invested:,.2f}")
+print(f"Final Portfolio Value: ${final_value:,.2f}")
+print(f"Net Gain/Loss: ${net_gain:,.2f}")
+print(f"ROI: {roi:.2f}%")
+
+# --- Buy & Hold Benchmark ---
+print("\n--- Running Buy & Hold Strategy ---")
+bh_portfolio = 0
+bh_cash_invested = 0
+last_month_bh = None
+
+for date, row in data.iterrows():
+    price = row['close']
+    current_month = date.month
+    current_year = date.year
+
+    if (current_year, current_month) != last_month_bh:
+        shares = baseline_dca_amount / price
+        bh_portfolio += shares
+        bh_cash_invested += baseline_dca_amount
+        last_month_bh = (current_year, current_month)
+
+# Final benchmark value
+final_bh_value = bh_portfolio * final_price
+bh_net_gain = final_bh_value - bh_cash_invested
+bh_roi = (bh_net_gain / bh_cash_invested) * 100
+
+print("\n--- Buy & Hold Summary ---")
+print(f"Total Invested: ${bh_cash_invested:,.2f}")
+print(f"Final Portfolio Value: ${final_bh_value:,.2f}")
+print(f"Net Gain/Loss: ${bh_net_gain:,.2f}")
+print(f"ROI: {bh_roi:.2f}%")
