@@ -25,7 +25,7 @@ else:
     raw_data.columns = [col.lower() for col in raw_data.columns]
 
 print("\nColumn names after flattening and lowercasing:")
-print(data.columns.tolist())
+print(raw_data.columns.tolist()
 print()
 
 # --- Calculate RSI ---
