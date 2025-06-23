@@ -1,6 +1,16 @@
+# config.py
+
+ticker = "VOO"
+start_date = "2018-01-01"
+end_date = "2024-12-31"
+
+baseline_dca_amount = 1000
+rsi_threshold = 30
+rsi_dca_amount = 250
+rsi_window = 14
+
 # Constraints
 MAX_PRINCIPAL = 50000
-BASELINE_MONTHLY_DCA = 800
 
 # Indicator trigger thresholds
 TRIGGERS = {
