@@ -1,32 +1,40 @@
-# Ticker and date range
 ticker = "VOO"
 start_date = "2018-01-01"
 end_date = "2024-12-31"
-
-# DCA settings
-baseline_dca_amount = 1000
 rsi_window = 14
 
-# Investment trigger thresholds (editable)
+# Constraints
+MAX_PRINCIPAL = 50000
+baseline_dca_amount = 1000
+
+# Trigger thresholds
 TRIGGERS = {
     "RSI": 30,
     "VIX": 25,
     "SPY_DROP_PCT": 10,
-    "FEAR_GREED": 25
+    "SMA_CROSS": True,  # 50-day crosses below 200-day
+    "MACD_CROSS": True  # MACD crosses below signal
 }
 
-# Additional investments per signal
+# Additional investment per trigger
 ADDITIONAL_INVEST = {
     "RSI": 250,
     "VIX": 300,
     "SPY_DROP_PCT": 500,
-    "FEAR_GREED": 200
+    "SMA_CROSS": 200,
+    "MACD_CROSS": 200
 }
 
-# Signal cooldowns in days
+# Cooldowns
 COOLDOWN_DAYS = {
     "RSI": 5,
     "VIX": 3,
     "SPY_DROP_PCT": 7,
-    "FEAR_GREED": 7
+    "SMA_CROSS": 10,
+    "MACD_CROSS": 10
+}
+
+# Allocation for portfolio (extend later if needed)
+ALLOCATION = {
+    "VOO": 1.0
 }
