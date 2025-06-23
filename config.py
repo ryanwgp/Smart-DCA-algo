@@ -20,7 +20,7 @@ TRIGGERS = {
 ADDITIONAL_INVEST = {
     "RSI": 250,
     "VIX": 300,
-    "SPY_DROP_PCT": 500,
+    "SPY_DROP_PCT": 300,
     "SMA_CROSS": 200,
     "MACD_CROSS": 200
 }
