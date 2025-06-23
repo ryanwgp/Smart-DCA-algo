@@ -1,76 +1,78 @@
 import yfinance as yf
 import pandas as pd
+from datetime import datetime
 from config import *
 
-# Optional: allow interactive overrides
-def prompt_override(var_name, default, cast_type=str):
-    user_input = input(f"{var_name} [{default}]: ").strip()
-    if user_input:
-        try:
-            return cast_type(user_input)
-        except ValueError:
-            print(f"Invalid input for {var_name}, using default.")
-    return default
+# Prompt for runtime thresholds
+TRIGGERS["RSI"] = int(input("Enter RSI threshold: "))
+TRIGGERS["VIX"] = int(input("Enter VIX threshold: "))
+TRIGGERS["SPY_DROP_PCT"] = int(input("Enter SPY drop % threshold: "))
+TRIGGERS["FEAR_GREED"] = int(input("Enter Fear & Greed index threshold: "))
 
-print("\n--- Configure Backtest Parameters ---")
-ticker = prompt_override("Ticker", ticker)
-start_date = prompt_override("Start Date (YYYY-MM-DD)", start_date)
-end_date = prompt_override("End Date (YYYY-MM-DD)", end_date)
-baseline_dca_amount = prompt_override("Baseline DCA Amount", baseline_dca_amount, float)
-rsi_threshold = prompt_override("RSI Threshold", rsi_threshold, int)
-rsi_dca_amount = prompt_override("RSI DCA Amount", rsi_dca_amount, float)
-rsi_window = prompt_override("RSI Window", rsi_window, int)
-
-print("\nFetching historical data...")
+# Fetch price data
+print("Fetching historical VOO data...")
 raw_data = yf.download(ticker, start=start_date, end=end_date)
-raw_data.columns = [col.lower() for col in raw_data.columns]
-data = raw_data.rename(columns={col: col.split(" ")[0] for col in raw_data.columns})
-print("Data fetched.")
 
-# Compute RSI
-delta = data["close"].diff()
-gain = delta.clip(lower=0)
-loss = -delta.clip(upper=0)
-avg_gain = gain.rolling(window=rsi_window).mean()
-avg_loss = loss.rolling(window=rsi_window).mean()
-rs = avg_gain / avg_loss
-rsi = 100 - (100 / (1 + rs))
-data["rsi"] = rsi
+# Flatten multi-index if present and convert columns to lowercase
+if isinstance(raw_data.columns, pd.MultiIndex):
+    raw_data.columns = [' '.join(col).strip().lower() for col in raw_data.columns]
+else:
+    raw_data.columns = [str(col).lower() for col in raw_data.columns]
 
-# Simulate Smart DCA
+# Print column names for confirmation
+print("\nColumn names after flattening and lowercasing:")
+print(raw_data.columns.tolist())
+
+# Calculate RSI
+def calculate_rsi(series, window):
+    delta = series.diff()
+    up = delta.clip(lower=0)
+    down = -delta.clip(upper=0)
+    ma_up = up.rolling(window=window).mean()
+    ma_down = down.rolling(window=window).mean()
+    rs = ma_up / ma_down
+    rsi = 100 - (100 / (1 + rs))
+    return rsi
+
+raw_data["rsi"] = calculate_rsi(raw_data["close"], rsi_window)
+
+# Run Smart DCA Strategy
 print("\n--- Running Smart DCA Strategy ---")
-cash = 0
-shares = 0
-principal = 0
-last_rsi_buy = None
+portfolio = 0
+cash_invested = 0
+shares_owned = 0
+last_signal_day = {}
 
-for date, row in data.iterrows():
+for date, row in raw_data.iterrows():
     price = row["close"]
-    current_rsi = row["rsi"]
+    rsi = row["rsi"]
+    is_first_day = date.day == 1
 
-    # Monthly DCA (1st trading day of each month)
-    if date.day == 1:
-        if principal + baseline_dca_amount <= MAX_PRINCIPAL:
-            principal += baseline_dca_amount
-            shares += baseline_dca_amount / price
-            print(f"[{date.date()}] Baseline DCA: ${baseline_dca_amount:.0f} at ${price:.2f}")
+    # Baseline DCA
+    if is_first_day:
+        shares = baseline_dca_amount / price
+        shares_owned += shares
+        cash_invested += baseline_dca_amount
+        print(f"[{date.date()}] Baseline DCA: ${baseline_dca_amount} at ${price:.2f}")
 
-    # RSI buy
-    if pd.notna(current_rsi) and current_rsi < rsi_threshold:
-        if last_rsi_buy is None or (date - last_rsi_buy).days > COOLDOWN_DAYS["RSI"]:
-            if principal + rsi_dca_amount <= MAX_PRINCIPAL:
-                principal += rsi_dca_amount
-                shares += rsi_dca_amount / price
-                last_rsi_buy = date
-                print(f"[{date.date()}] RSI Buy Trigger: ${rsi_dca_amount:.0f} at ${price:.2f}")
+    # RSI Rule
+    if not pd.isna(rsi) and rsi < TRIGGERS["RSI"]:
+        last = last_signal_day.get("RSI")
+        if last is None or (date - last).days >= COOLDOWN_DAYS["RSI"]:
+            shares = ADDITIONAL_INVEST["RSI"] / price
+            shares_owned += shares
+            cash_invested += ADDITIONAL_INVEST["RSI"]
+            last_signal_day["RSI"] = date
+            print(f"[{date.date()}] RSI Buy Trigger: ${ADDITIONAL_INVEST['RSI']} at ${price:.2f}")
 
-# Final summary
-final_price = data["close"].iloc[-1]
-portfolio_value = shares * final_price
-roi = ((portfolio_value - principal) / principal) * 100 if principal else 0
+# Final Results
+final_price = raw_data["close"].iloc[-1]
+final_value = shares_owned * final_price
+gain = final_value - cash_invested
+roi = (gain / cash_invested) * 100
 
 print("\n--- Strategy Summary ---")
-print(f"Total Invested: ${principal:,.2f}")
-print(f"Final Portfolio Value: ${portfolio_value:,.2f}")
-print(f"Net Gain/Loss: ${portfolio_value - principal:,.2f}")
+print(f"Total Invested: ${cash_invested:,.2f}")
+print(f"Final Portfolio Value: ${final_value:,.2f}")
+print(f"Net Gain/Loss: ${gain:,.2f}")
 print(f"ROI: {roi:.2f}%")
