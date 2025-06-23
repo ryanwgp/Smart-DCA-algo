@@ -4,14 +4,11 @@ import numpy as np
 from datetime import datetime
 
 # --- Configuration ---
-ticker = "VOO"
-start_date = "2018-01-01"
-end_date = "2024-12-31"
-
-baseline_dca_amount = 1000
-rsi_threshold = 30
-rsi_dca_amount = 250
-rsi_window = 14
+from config import (
+    ticker, start_date, end_date,
+    baseline_dca_amount, rsi_threshold,
+    rsi_dca_amount, rsi_window
+)
 
 print("Fetching historical VOO data...")
 
