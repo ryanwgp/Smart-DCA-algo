@@ -1,123 +1,76 @@
 import yfinance as yf
 import pandas as pd
-import numpy as np
-from datetime import datetime
+from config import *
 
-# --- Configuration ---
-from config import (
-    ticker, start_date, end_date,
-    baseline_dca_amount, rsi_threshold,
-    rsi_dca_amount, rsi_window
-)
+# Optional: allow interactive overrides
+def prompt_override(var_name, default, cast_type=str):
+    user_input = input(f"{var_name} [{default}]: ").strip()
+    if user_input:
+        try:
+            return cast_type(user_input)
+        except ValueError:
+            print(f"Invalid input for {var_name}, using default.")
+    return default
 
-print("Fetching historical VOO data...")
+print("\n--- Configure Backtest Parameters ---")
+ticker = prompt_override("Ticker", ticker)
+start_date = prompt_override("Start Date (YYYY-MM-DD)", start_date)
+end_date = prompt_override("End Date (YYYY-MM-DD)", end_date)
+baseline_dca_amount = prompt_override("Baseline DCA Amount", baseline_dca_amount, float)
+rsi_threshold = prompt_override("RSI Threshold", rsi_threshold, int)
+rsi_dca_amount = prompt_override("RSI DCA Amount", rsi_dca_amount, float)
+rsi_window = prompt_override("RSI Window", rsi_window, int)
 
-# Download VOO data
-raw_data = yf.download(ticker, start=start_date, end=end_date, auto_adjust=True)
+print("\nFetching historical data...")
+raw_data = yf.download(ticker, start=start_date, end=end_date)
+raw_data.columns = [col.lower() for col in raw_data.columns]
+data = raw_data.rename(columns={col: col.split(" ")[0] for col in raw_data.columns})
+print("Data fetched.")
 
-# Normalize column names
-if isinstance(raw_data.columns, pd.MultiIndex):
-    raw_data.columns = [' '.join(col).strip().lower() for col in raw_data.columns]
-else:
-    raw_data.columns = [col.lower() for col in raw_data.columns]
-
-print("\nColumn names after flattening and lowercasing:")
-print(raw_data.columns.tolist())
-
-# Rename columns if necessary
-renamed_columns = {}
-for col in raw_data.columns:
-    if "close" in col:
-        renamed_columns[col] = "close"
-    elif "open" in col:
-        renamed_columns[col] = "open"
-    elif "high" in col:
-        renamed_columns[col] = "high"
-    elif "low" in col:
-        renamed_columns[col] = "low"
-    elif "volume" in col:
-        renamed_columns[col] = "volume"
-
-raw_data.rename(columns=renamed_columns, inplace=True)
-data = raw_data.copy()
-
-# --- Calculate RSI ---
-delta = data['close'].diff()
-gain = delta.where(delta > 0, 0.0)
-loss = -delta.where(delta < 0, 0.0)
-
-avg_gain = gain.rolling(window=rsi_window, min_periods=1).mean()
-avg_loss = loss.rolling(window=rsi_window, min_periods=1).mean()
-
+# Compute RSI
+delta = data["close"].diff()
+gain = delta.clip(lower=0)
+loss = -delta.clip(upper=0)
+avg_gain = gain.rolling(window=rsi_window).mean()
+avg_loss = loss.rolling(window=rsi_window).mean()
 rs = avg_gain / avg_loss
-data['rsi'] = 100 - (100 / (1 + rs))
+rsi = 100 - (100 / (1 + rs))
+data["rsi"] = rsi
 
-# --- Smart DCA Strategy ---
+# Simulate Smart DCA
 print("\n--- Running Smart DCA Strategy ---")
-portfolio = 0
-cash_invested = 0
-holdings = []
-last_month = None
+cash = 0
+shares = 0
+principal = 0
+last_rsi_buy = None
 
 for date, row in data.iterrows():
-    price = row['close']
-    rsi = row['rsi']
-    current_month = date.month
-    current_year = date.year
+    price = row["close"]
+    current_rsi = row["rsi"]
 
-    # Monthly baseline DCA
-    if (current_year, current_month) != last_month:
-        shares = baseline_dca_amount / price
-        portfolio += shares
-        cash_invested += baseline_dca_amount
-        holdings.append((date, "Baseline DCA", baseline_dca_amount, price, shares))
-        print(f"[{date.date()}] Baseline DCA: ${baseline_dca_amount} at ${price:.2f}")
-        last_month = (current_year, current_month)
+    # Monthly DCA (1st trading day of each month)
+    if date.day == 1:
+        if principal + baseline_dca_amount <= MAX_PRINCIPAL:
+            principal += baseline_dca_amount
+            shares += baseline_dca_amount / price
+            print(f"[{date.date()}] Baseline DCA: ${baseline_dca_amount:.0f} at ${price:.2f}")
 
-    # RSI buy signal
-    if rsi < rsi_threshold:
-        shares = rsi_dca_amount / price
-        portfolio += shares
-        cash_invested += rsi_dca_amount
-        holdings.append((date, "RSI Buy Trigger", rsi_dca_amount, price, shares))
-        print(f"[{date.date()}] RSI Buy Trigger: ${rsi_dca_amount} at ${price:.2f}")
+    # RSI buy
+    if pd.notna(current_rsi) and current_rsi < rsi_threshold:
+        if last_rsi_buy is None or (date - last_rsi_buy).days > COOLDOWN_DAYS["RSI"]:
+            if principal + rsi_dca_amount <= MAX_PRINCIPAL:
+                principal += rsi_dca_amount
+                shares += rsi_dca_amount / price
+                last_rsi_buy = date
+                print(f"[{date.date()}] RSI Buy Trigger: ${rsi_dca_amount:.0f} at ${price:.2f}")
 
-# --- Final Smart DCA Value ---
-final_price = data['close'].iloc[-1]
-final_value = portfolio * final_price
-net_gain = final_value - cash_invested
-roi = (net_gain / cash_invested) * 100
+# Final summary
+final_price = data["close"].iloc[-1]
+portfolio_value = shares * final_price
+roi = ((portfolio_value - principal) / principal) * 100 if principal else 0
 
 print("\n--- Strategy Summary ---")
-print(f"Total Invested: ${cash_invested:,.2f}")
-print(f"Final Portfolio Value: ${final_value:,.2f}")
-print(f"Net Gain/Loss: ${net_gain:,.2f}")
+print(f"Total Invested: ${principal:,.2f}")
+print(f"Final Portfolio Value: ${portfolio_value:,.2f}")
+print(f"Net Gain/Loss: ${portfolio_value - principal:,.2f}")
 print(f"ROI: {roi:.2f}%")
-
-# --- Buy & Hold Benchmark ---
-print("\n--- Running Buy & Hold Strategy ---")
-bh_portfolio = 0
-bh_cash_invested = 0
-last_month_bh = None
-
-for date, row in data.iterrows():
-    price = row['close']
-    current_month = date.month
-    current_year = date.year
-
-    if (current_year, current_month) != last_month_bh:
-        shares = baseline_dca_amount / price
-        bh_portfolio += shares
-        bh_cash_invested += baseline_dca_amount
-        last_month_bh = (current_year, current_month)
-
-# Final benchmark value
-final_bh_value = bh_portfolio * final_price
-bh_net_gain = final_bh_value - bh_cash_invested
-bh_roi = (bh_net_gain / bh_cash_invested) * 100
-
-print("\n--- Buy & Hold Summary ---")
-print(f"Total Invested: ${bh_cash_invested:,.2f}")
-print(f"Final Portfolio Value: ${final_bh_value:,.2f}")
-print(f"Net Gain/Loss: ${bh_net_gain:,.2f}")
-print(f"ROI: {bh_roi:.2f}%")
